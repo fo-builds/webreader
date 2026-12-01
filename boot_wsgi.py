@@ -1,4 +1,4 @@
-import os, sys
+import os, sys, traceback
 
 os.environ['DEMO_FALLBACK'] = '1'
 for p in ('/home/mainmirror/mysite', '/home/mainmirror/linknotes', '/home/mainmirror/linknotes/vendor'):
@@ -10,7 +10,6 @@ from wsgi import application as mains_app
 try:
     from app import app as links_app
 except Exception:
-    import traceback
     links_app = None
     try:
         with open('/home/mainmirror/linknotes_import_error.txt','w') as fh:
@@ -18,22 +17,22 @@ except Exception:
     except Exception:
         pass
 
-# webreader (STEM2Connect demo): self-fetch from GitHub on boot, serve under /webreader
+# webreader (STEM2Connect demo): self-refresh from GitHub on boot, serve under /webreader
 def _fetch(url):
-    import io, shutil, tarfile, urllib.request
+    import urllib.request
     try:
         return urllib.request.urlopen(url, timeout=90).read()
     except Exception:
         proxy = urllib.request.ProxyHandler({'http': 'http://proxy.server:3128', 'https': 'http://proxy.server:3128'})
-        opener = urllib.request.build_opener(proxy)
-        return opener.open(url, timeout=90).read()
+        return urllib.request.build_opener(proxy).open(url, timeout=90).read()
 
 REPO = '/home/mainmirror/webreader'
 if not os.access(os.path.dirname(REPO), os.W_OK):
     REPO = '/tmp/webreader'
 wr_app = None
+_repo_err = None
 try:
-    if not os.path.exists(os.path.join(REPO, 'wsgi.py')):
+    try:
         import io, shutil, tarfile, urllib.request
         os.makedirs(REPO, exist_ok=True)
         data = _fetch('https://github.com/fo-builds/webreader/archive/refs/heads/main.tar.gz')
@@ -46,6 +45,8 @@ try:
         for f in os.listdir(root):
             if f.endswith('.py'):
                 shutil.copy2(os.path.join(root, f), os.path.join(REPO, f))
+    except Exception:
+        _repo_err = traceback.format_exc()  # keep whatever is already in REPO
     if os.path.exists(os.path.join(REPO, 'wsgi.py')):
         sys.path.insert(0, REPO)
         saved = {}
@@ -64,10 +65,9 @@ try:
         sys.modules.pop('webreader_wsgi', None)
         sys.path.remove(REPO)
 except Exception:
-    import traceback
     try:
-        with open(os.path.join(REPO + '_import_error.txt'), 'w') as fh:
-            fh.write(traceback.format_exc())
+        with open(REPO + '_import_error.txt', 'w') as fh:
+            fh.write(traceback.format_exc() + '\n\nrefresh error:\n' + str(_repo_err))
     except Exception:
         pass
 

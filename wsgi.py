@@ -5,7 +5,10 @@ from urllib.parse import urlparse, parse_qs
 from reader import fetch
 from search import search as web_search
 from summarize import summarize
-from pdf import make_pdf
+try:
+    from pdf import make_pdf
+except Exception:
+    make_pdf = None
 
 def _json(body, code=200):
     b = json.dumps(body, ensure_ascii=False).encode()
@@ -32,6 +35,8 @@ def application(environ, start_response):
                 c, h, b = _json({"error": "no readable text on that page"}, 422)
             else:
                 fd, path = tempfile.mkstemp(suffix=".pdf"); os.close(fd)
+                if make_pdf is None:
+                    raise RuntimeError("pdf rendering unavailable on this host")
                 make_pdf(r["title"], text, path)
                 data = open(path, "rb").read(); os.unlink(path)
                 c = 200; h = [("Content-Type", "application/pdf"), ("Content-Disposition", 'attachment; filename="webreader.pdf"'), ("Content-Length", str(len(data)))]
