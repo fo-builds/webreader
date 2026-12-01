@@ -12,17 +12,31 @@ try:
 except Exception:
     import traceback
     links_app = None
-    with open('/home/mainmirror/linknotes_import_error.txt','w') as fh:
-        fh.write(traceback.format_exc())
+    try:
+        with open('/home/mainmirror/linknotes_import_error.txt','w') as fh:
+            fh.write(traceback.format_exc())
+    except Exception:
+        pass
 
 # webreader (STEM2Connect demo): self-fetch from GitHub on boot, serve under /webreader
+def _fetch(url):
+    import io, shutil, tarfile, urllib.request
+    try:
+        return urllib.request.urlopen(url, timeout=90).read()
+    except Exception:
+        proxy = urllib.request.ProxyHandler({'http': 'http://proxy.server:3128', 'https': 'http://proxy.server:3128'})
+        opener = urllib.request.build_opener(proxy)
+        return opener.open(url, timeout=90).read()
+
 REPO = '/home/mainmirror/webreader'
+if not os.access(os.path.dirname(REPO), os.W_OK):
+    REPO = '/tmp/webreader'
 wr_app = None
 try:
     if not os.path.exists(os.path.join(REPO, 'wsgi.py')):
         import io, shutil, tarfile, urllib.request
         os.makedirs(REPO, exist_ok=True)
-        data = urllib.request.urlopen('https://github.com/fo-builds/webreader/archive/refs/heads/main.tar.gz', timeout=90).read()
+        data = _fetch('https://github.com/fo-builds/webreader/archive/refs/heads/main.tar.gz')
         tmp = '/tmp/wr_extract'
         shutil.rmtree(tmp, ignore_errors=True)
         os.makedirs(tmp)
@@ -51,10 +65,15 @@ try:
         sys.path.remove(REPO)
 except Exception:
     import traceback
-    with open('/home/mainmirror/webreader_import_error.txt', 'w') as fh:
-        fh.write(traceback.format_exc())
+    try:
+        with open(os.path.join(REPO + '_import_error.txt'), 'w') as fh:
+            fh.write(traceback.format_exc())
+    except Exception:
+        pass
 
 WR_PREFIX = '/webreader'
+PREFIX = '/linknotes'
+
 def application(environ, start_response):
     path = environ.get('PATH_INFO', '')
     if wr_app is not None and (path == WR_PREFIX or path.startswith(WR_PREFIX + '/')):
