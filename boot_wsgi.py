@@ -1,0 +1,68 @@
+import os, sys
+
+os.environ['DEMO_FALLBACK'] = '1'
+for p in ('/home/mainmirror/mysite', '/home/mainmirror/linknotes', '/home/mainmirror/linknotes/vendor'):
+    if p not in sys.path:
+        sys.path.insert(0, p)
+
+from wsgi import application as mains_app
+
+try:
+    from app import app as links_app
+except Exception:
+    import traceback
+    links_app = None
+    with open('/home/mainmirror/linknotes_import_error.txt','w') as fh:
+        fh.write(traceback.format_exc())
+
+# webreader (STEM2Connect demo): self-fetch from GitHub on boot, serve under /webreader
+REPO = '/home/mainmirror/webreader'
+wr_app = None
+try:
+    if not os.path.exists(os.path.join(REPO, 'wsgi.py')):
+        import io, shutil, tarfile, urllib.request
+        os.makedirs(REPO, exist_ok=True)
+        data = urllib.request.urlopen('https://github.com/fo-builds/webreader/archive/refs/heads/main.tar.gz', timeout=90).read()
+        tmp = '/tmp/wr_extract'
+        shutil.rmtree(tmp, ignore_errors=True)
+        os.makedirs(tmp)
+        with tarfile.open(fileobj=io.BytesIO(data), mode='r:gz') as tf:
+            tf.extractall(tmp)
+        root = os.path.join(tmp, os.listdir(tmp)[0])
+        for f in os.listdir(root):
+            if f.endswith('.py'):
+                shutil.copy2(os.path.join(root, f), os.path.join(REPO, f))
+    if os.path.exists(os.path.join(REPO, 'wsgi.py')):
+        sys.path.insert(0, REPO)
+        saved = {}
+        for name in ('reader', 'search', 'summarize', 'pdf'):
+            if name in sys.modules:
+                saved[name] = sys.modules.pop(name)
+        import importlib.util
+        spec = importlib.util.spec_from_file_location('webreader_wsgi', os.path.join(REPO, 'wsgi.py'))
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules['webreader_wsgi'] = mod
+        spec.loader.exec_module(mod)
+        wr_app = mod.application
+        for name in ('reader', 'search', 'summarize', 'pdf'):
+            sys.modules.pop(name, None)
+        sys.modules.update(saved)
+        sys.modules.pop('webreader_wsgi', None)
+        sys.path.remove(REPO)
+except Exception:
+    import traceback
+    with open('/home/mainmirror/webreader_import_error.txt', 'w') as fh:
+        fh.write(traceback.format_exc())
+
+WR_PREFIX = '/webreader'
+def application(environ, start_response):
+    path = environ.get('PATH_INFO', '')
+    if wr_app is not None and (path == WR_PREFIX or path.startswith(WR_PREFIX + '/')):
+        environ['SCRIPT_NAME'] = WR_PREFIX
+        environ['PATH_INFO'] = path[len(WR_PREFIX):] or '/'
+        return wr_app(environ, start_response)
+    if links_app is not None and (path == PREFIX or path.startswith(PREFIX + '/')):
+        environ['SCRIPT_NAME'] = PREFIX
+        environ['PATH_INFO'] = path[len(PREFIX):] or '/'
+        return links_app(environ, start_response)
+    return mains_app(environ, start_response)
