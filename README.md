@@ -35,3 +35,6 @@ Keep every key on the server; none belong in a repo or a client bundle.
 Clocked extraction credits on this bot come from the Clocked Build Challenge grant.
 
 Built as the entry for the NEAR AI Agents hackathon, Nov 2026.
+
+## AI use and attribution
+Built with the help of AI coding assistants under human direction; the code was generated and iterated with AI tools, then reviewed, tested and deployed by the team. At runtime the product uses AI where keys are provided: NEAR AI Cloud for summarization and Clocked for exact field extraction, each with a local extractive fallback, and DuckDuckGo for keyless search. No paid APIs required.
