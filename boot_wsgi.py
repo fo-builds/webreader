@@ -71,11 +71,54 @@ except Exception:
     except Exception:
         pass
 
+
+# recallforge (Zyrelyx Global AI Hackathon demo): self-refresh from GitHub, serve under /recallforge
+RF_REPO = '/home/mainmirror/recallforge'
+if not os.access(os.path.dirname(RF_REPO), os.W_OK):
+    RF_REPO = '/tmp/recallforge'
+rf_app = None
+_rf_err = None
+try:
+    try:
+        import io, shutil, tarfile, urllib.request
+        os.makedirs(RF_REPO, exist_ok=True)
+        data = _fetch('https://github.com/fo-builds/recallforge/archive/refs/heads/main.tar.gz')
+        tmp = '/tmp/rf_extract'
+        shutil.rmtree(tmp, ignore_errors=True)
+        os.makedirs(tmp)
+        with tarfile.open(fileobj=io.BytesIO(data), mode='r:gz') as tf:
+            tf.extractall(tmp)
+        root = os.path.join(tmp, os.listdir(tmp)[0])
+        shutil.rmtree(RF_REPO, ignore_errors=True)
+        shutil.copytree(root, RF_REPO)
+    except Exception:
+        _rf_err = traceback.format_exc()  # keep whatever is already in RF_REPO
+    if os.path.exists(os.path.join(RF_REPO, 'recallforge', 'web', 'webapp.py')):
+        sys.path.insert(0, RF_REPO)
+        os.environ['APP_ROOT_URL_PREFIX'] = '/recallforge'
+        import importlib
+        import recallforge.web.webapp as _rfmod
+        rf_app = _rfmod.app
+        sys.path.remove(RF_REPO)
+        # leave the package importable for session warm state
+except Exception:
+    try:
+        with open(RF_REPO + '_import_error.txt', 'w') as fh:
+            fh.write(traceback.format_exc() + '\n\nrefresh error:\n' + str(_rf_err))
+    except Exception:
+        pass
+
+RF_PREFIX = '/recallforge'
+
 WR_PREFIX = '/webreader'
 PREFIX = '/linknotes'
 
 def application(environ, start_response):
     path = environ.get('PATH_INFO', '')
+    if rf_app is not None and (path == RF_PREFIX or path.startswith(RF_PREFIX + '/')):
+        environ['SCRIPT_NAME'] = RF_PREFIX
+        environ['PATH_INFO'] = path[len(RF_PREFIX):] or '/'
+        return rf_app(environ, start_response)
     if wr_app is not None and (path == WR_PREFIX or path.startswith(WR_PREFIX + '/')):
         environ['SCRIPT_NAME'] = WR_PREFIX
         environ['PATH_INFO'] = path[len(WR_PREFIX):] or '/'
