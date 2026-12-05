@@ -72,6 +72,15 @@ except Exception:
         pass
 
 
+# optional local secrets (never stored in any repo)
+try:
+    import json as _json
+    with open('/home/mainmirror/rf_secrets.json') as _sf:
+        for _k, _v in _json.load(_sf).items():
+            os.environ.setdefault(_k, str(_v))
+except Exception:
+    pass
+
 # recallforge (Zyrelyx Global AI Hackathon demo): self-refresh from GitHub, serve under /recallforge
 RF_REPO = '/home/mainmirror/recallforge'
 if not os.access(os.path.dirname(RF_REPO), os.W_OK):
